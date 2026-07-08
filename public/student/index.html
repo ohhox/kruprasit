@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title>เช็คอินนักเรียน</title>
+  <link rel="stylesheet" href="/shared/style.css?v=4" />
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
+</head>
+<body>
+  <div class="wrap stack">
+
+    <!-- Loading -->
+    <section id="view-loading" class="card center stack sm">
+      <div class="hero-mark">📍</div>
+      <h1>กำลังเชื่อมต่อ…</h1>
+      <p class="muted">กรุณารอสักครู่</p>
+      <div><span class="spin" style="color:var(--primary)"></span></div>
+    </section>
+
+    <!-- Mock login (โหมดทดสอบ) -->
+    <section id="view-mocklogin" class="card stack hidden">
+      <div class="center stack sm" style="gap:4px">
+        <div class="hero-mark">🧪</div>
+        <h1>เข้าสู่ระบบ (โหมดทดสอบ)</h1>
+        <p class="muted small">ยังไม่ได้ตั้งค่า LINE จริง — จำลองผู้ใช้เพื่อทดสอบ</p>
+      </div>
+      <div>
+        <div class="field"><label>LINE User ID (สมมติ)</label><input id="mock-userid" placeholder="เช่น student001" /></div>
+        <div class="field"><label>ชื่อที่แสดง</label><input id="mock-name" placeholder="เช่น เด็กชายเอ" /></div>
+        <div class="err" id="mock-err"></div>
+        <button class="btn block" id="btn-mocklogin">เข้าสู่ระบบ</button>
+      </div>
+    </section>
+
+    <!-- เปิดผ่าน LINE (โหมดจริง เมื่อ LIFF เริ่มไม่สำเร็จ / เปิดนอกแอป LINE) -->
+    <section id="view-lineopen" class="card center stack hidden">
+      <div class="hero-mark" style="background:linear-gradient(140deg,#06c755,#049e44)">💬</div>
+      <h1>เข้าใช้งานผ่าน LINE</h1>
+      <p class="muted" id="lineopen-msg">ระบบนี้เข้าสู่ระบบผ่านแอป LINE — กรุณาเปิดหน้านี้จากแอป LINE</p>
+      <p class="small faint hidden" id="lineopen-detail" style="word-break:break-word"></p>
+      <button class="btn block" id="lineopen-btn">เปิดใน LINE</button>
+      <button class="btn secondary block" id="lineopen-retry">ลองใหม่อีกครั้ง</button>
+    </section>
+
+    <!-- Register -->
+    <section id="view-register" class="card stack hidden">
+      <div class="stack sm" style="gap:2px">
+        <h1>ลงทะเบียนนักเรียน</h1>
+        <p class="muted small" id="register-hello"></p>
+      </div>
+      <div>
+        <div class="field"><label>เลขที่ *</label><input id="reg-seat" inputmode="numeric" placeholder="เช่น 12" /></div>
+        <div class="field"><label>ชื่อ - นามสกุล *</label><input id="reg-name" placeholder="เช่น สมชาย ใจดี" /></div>
+        <div class="field"><label>ชั้น / ห้อง</label><input id="reg-class" placeholder="เช่น ม.3/1" /></div>
+        <div class="field"><label>เบอร์โทรนักเรียน</label><input id="reg-phone" inputmode="tel" placeholder="08x-xxx-xxxx" /></div>
+        <div class="field"><label>เบอร์โทรผู้ปกครอง</label><input id="reg-guardian" inputmode="tel" placeholder="08x-xxx-xxxx" /></div>
+        <div class="err" id="reg-err"></div>
+        <button class="btn block" id="btn-register">บันทึกและเริ่มใช้งาน</button>
+      </div>
+    </section>
+
+    <!-- Status: รอตรวจสอบ / ถูกปฏิเสธ -->
+    <section id="view-status" class="card center stack hidden">
+      <div class="hero-mark" id="status-emoji" style="background:linear-gradient(140deg,#f5c451,#e0932a)">⏳</div>
+      <h1 id="status-title">รอครูตรวจสอบ</h1>
+      <div class="banner info" id="status-box" style="justify-content:center"></div>
+      <div class="card" style="background:var(--surface-2);text-align:left" id="status-data"></div>
+      <button class="btn secondary block" id="btn-status-edit">แก้ไขข้อมูล</button>
+    </section>
+
+    <!-- Main app (bottom nav 4 แท็บ: เช็คอิน / ข่าว / แจ้งลา / บัญชี) -->
+    <section id="view-checkin" class="hidden">
+      <!-- แท็บ: เช็คอิน -->
+      <div id="sv-checkin" class="stack">
+        <div class="card stack">
+          <div class="li-main" style="gap:10px;min-width:0">
+            <div class="avatar" id="stu-avatar" style="flex:0 0 auto">🙂</div>
+            <div style="min-width:0"><h1 style="font-size:1.25rem">เช็คอิน</h1><p class="muted small" id="checkin-hello"></p></div>
+          </div>
+          <div class="banner info" style="font-size:.85rem"><span class="ic">🔔</span><span>กดเช็คอินได้ทุกครั้งที่คุณครูแจ้ง — เช็คอินซ้ำได้</span></div>
+          <p class="muted small">🟢 พื้นที่ที่เช็คอินได้ · 🔵 ตำแหน่งของคุณ</p>
+          <div id="stu-map"></div>
+          <div class="banner info" id="geo-status"><span class="ic">📡</span><span>กำลังหาตำแหน่ง…</span></div>
+          <div id="checkin-result"></div>
+          <button class="btn block" id="btn-checkin" disabled>📍 เช็คอินตำแหน่งปัจจุบัน</button>
+          <div class="err" id="checkin-err"></div>
+        </div>
+      </div>
+
+      <!-- แท็บ: ข่าว -->
+      <div id="sv-news" class="stack hidden">
+        <div class="card">
+          <div class="card-head"><h2>📰 ข่าวประชาสัมพันธ์</h2></div>
+          <div id="news-list"><p class="muted">—</p></div>
+        </div>
+      </div>
+
+      <!-- แท็บ: แจ้งลา -->
+      <div id="sv-leave" class="stack hidden">
+        <div class="card stack">
+          <div class="card-head"><h2>📝 แจ้งลา</h2></div>
+          <div class="field"><label>ประเภทการลา</label>
+            <select id="lv-type"><option value="sick">ลาป่วย</option><option value="personal">ลากิจ</option></select>
+          </div>
+          <div class="row">
+            <div class="grow field" style="margin:0"><label>วันที่เริ่มลา *</label><input id="lv-from" type="date" /></div>
+            <div class="grow field" style="margin:0"><label>ถึงวันที่</label><input id="lv-to" type="date" /></div>
+          </div>
+          <div class="field"><label>เหตุผล *</label><textarea id="lv-reason" rows="3" placeholder="เช่น มีไข้ ไปพบแพทย์"></textarea></div>
+          <div class="err" id="lv-err"></div>
+          <button class="btn block" id="btn-leave">ส่งใบลา</button>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>ประวัติการลา</h2></div>
+          <div id="leave-list"><p class="muted">—</p></div>
+        </div>
+      </div>
+
+      <!-- แท็บ: บัญชี (โปรไฟล์ + ประวัติเช็คอิน) -->
+      <div id="sv-account" class="stack hidden">
+        <div class="card center stack sm">
+          <div class="avatar" id="stu-avatar-lg" style="width:78px;height:78px;border-radius:24px;font-size:2rem">🙂</div>
+          <h2 id="profile-name"></h2>
+          <div class="pill gray" id="profile-line"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>ข้อมูลของฉัน</h2></div>
+          <div id="profile-data" class="stack sm"></div>
+          <div id="profile-pending"></div>
+          <button class="btn secondary block" id="btn-editprofile" style="margin-top:14px">✏️ แก้ไขข้อมูล</button>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>🕘 ประวัติเช็คอิน</h2></div>
+          <div id="history"><p class="muted">—</p></div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <nav class="stunav hidden" id="stu-nav">
+    <button class="tab active" data-snav="checkin"><span class="ic">📍</span>เช็คอิน</button>
+    <button class="tab" data-snav="news"><span class="ic">📰</span>ข่าว</button>
+    <button class="tab" data-snav="leave"><span class="ic">📝</span>แจ้งลา</button>
+    <button class="tab" data-snav="account"><span class="ic">👤</span>บัญชี</button>
+  </nav>
+
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="/student/app.js?v=5"></script>
+</body>
+</html>

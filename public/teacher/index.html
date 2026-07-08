@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>ระบบเช็คอินนักเรียน · สำหรับครู</title>
+  <link rel="stylesheet" href="/shared/style.css?v=4" />
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
+</head>
+<body>
+  <!-- ===== Login ===== -->
+  <section id="view-login" class="wrap" style="padding-top:8vh">
+    <div class="card stack">
+      <div class="center stack sm" style="gap:6px">
+        <div class="hero-mark">🎓</div>
+        <h1>เข้าสู่ระบบครู</h1>
+        <p class="muted">จัดการการเช็คอิน อนุมัตินักเรียน และดูรายงาน</p>
+      </div>
+      <div>
+        <div class="field">
+          <label for="login-user">ชื่อผู้ใช้</label>
+          <input id="login-user" autocomplete="username" placeholder="username" />
+        </div>
+        <div class="field">
+          <label for="login-pass">รหัสผ่าน</label>
+          <input id="login-pass" type="password" autocomplete="current-password" placeholder="••••••••" />
+        </div>
+        <div class="err" id="login-err"></div>
+        <button class="btn block" id="btn-login">เข้าสู่ระบบ</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== App shell ===== -->
+  <div id="view-app" class="hidden">
+    <header class="navbar">
+      <div class="navbar-inner">
+        <div class="nav-brand"><span class="logo">🎓</span><span>เช็คอินนักเรียน</span></div>
+        <button class="nav-toggle" id="nav-toggle" type="button" aria-label="เปิด/ปิดเมนู" aria-expanded="false">
+          <span class="nav-toggle-bar"></span><span class="nav-toggle-bar"></span><span class="nav-toggle-bar"></span>
+        </button>
+        <nav class="nav-menu" id="nav-menu">
+          <div class="nav-links">
+            <button class="nav-link" data-nav="report"><span class="ic">📋</span><span>รายงาน</span></button>
+            <button class="nav-link" data-nav="students"><span class="ic">👥</span><span>นักเรียน</span><span class="count hidden" data-badge>0</span></button>
+            <button class="nav-link" data-nav="zones"><span class="ic">📍</span><span>พื้นที่</span></button>
+            <button class="nav-link" data-nav="news"><span class="ic">📰</span><span>ข่าว</span></button>
+            <button class="nav-link" data-nav="leaves"><span class="ic">📝</span><span>แจ้งลา</span></button>
+            <button class="nav-link" data-nav="logs"><span class="ic">🔔</span><span>แจ้งเตือน</span></button>
+            <button class="nav-link" data-nav="users"><span class="ic">⚙️</span><span>จัดการผู้ใช้</span></button>
+          </div>
+          <div class="nav-user">
+            <span class="nav-user-name" id="who-name"></span>
+            <button class="btn secondary sm" id="btn-logout">ออกจากระบบ</button>
+          </div>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- ---- Report ---- -->
+      <section id="panel-report" class="stack hidden">
+        <div class="card">
+          <div class="card-head">
+            <h2>📋 รายงานเช็คอิน</h2>
+            <input type="date" id="report-date" style="width:auto" />
+          </div>
+          <div class="stats" id="report-stats"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>🗺️ แผนที่การเช็คอิน</h2></div>
+          <p class="muted small" style="margin-bottom:10px">🟢 อยู่ในพื้นที่ · 🔴 นอกพื้นที่ · เส้นเขียว = ขอบเขตที่กำหนด</p>
+          <div id="checkin-map"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>รายชื่อ (เรียงตามเลขที่)</h2></div>
+          <p class="muted small" style="margin-bottom:10px">👆 แตะที่แถวของนักเรียน เพื่อดูตำแหน่งการเช็คอินแต่ละครั้ง</p>
+          <div class="table-wrap">
+            <table id="report-table">
+              <thead><tr>
+                <th>เลขที่</th><th>ชื่อ-สกุล</th><th>ชั้น</th>
+                <th>สถานะ</th><th>เวลา</th><th>ระยะ</th><th>ผู้ปกครอง</th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---- Students ---- -->
+      <section id="panel-students" class="stack hidden">
+        <div class="card">
+          <div class="card-head"><h2>👥 ตรวจสอบและอนุมัตินักเรียน</h2></div>
+          <div class="stats" id="students-summary"></div>
+          <div class="row tight" id="students-filters" style="margin:14px 0 4px">
+            <button class="btn secondary sm" data-filter="all">ทั้งหมด</button>
+            <button class="btn secondary sm" data-filter="pending">รอตรวจสอบ</button>
+            <button class="btn secondary sm" data-filter="edits">คำขอแก้ไข</button>
+            <button class="btn secondary sm" data-filter="approved">อนุมัติแล้ว</button>
+            <button class="btn secondary sm" data-filter="rejected">ปฏิเสธ</button>
+          </div>
+          <div id="students-list"></div>
+        </div>
+      </section>
+
+      <!-- ---- Zones ---- -->
+      <section id="panel-zones" class="stack hidden">
+        <div class="card">
+          <div class="card-head"><h2 id="zone-form-title">➕ เพิ่มพื้นที่เช็คอินใหม่</h2></div>
+          <div class="row">
+            <div class="grow field" style="margin:0">
+              <label>ชื่อพื้นที่</label>
+              <input id="zone-name" placeholder="เช่น หน้าโรงเรียน" />
+            </div>
+            <div class="field" style="flex:0 0 190px;margin:0">
+              <label>ประเภทพื้นที่</label>
+              <select id="zone-type">
+                <option value="circle">วงกลม (จุด + รัศมี)</option>
+                <option value="polygon">รูปหลายเหลี่ยม (polygon)</option>
+              </select>
+            </div>
+          </div>
+          <p class="muted small" id="zone-hint" style="margin:12px 0 8px">คลิกบนแผนที่เพื่อวางจุดศูนย์กลาง แล้วปรับรัศมี</p>
+          <div id="map"></div>
+
+          <div id="circle-fields">
+            <div class="row" style="margin-top:14px">
+              <div class="field" style="flex:0 0 150px;margin:0">
+                <label>รัศมี (เมตร)</label>
+                <input id="zone-radius" type="number" value="200" min="10" />
+              </div>
+              <div class="grow field" style="margin:0"><label>Latitude</label><input id="zone-lat" /></div>
+              <div class="grow field" style="margin:0"><label>Longitude</label><input id="zone-lng" /></div>
+            </div>
+          </div>
+
+          <div id="polygon-fields" class="hidden" style="margin-top:14px">
+            <label>จุดมุม (คลิกแผนที่เพิ่มจุด หรือพิมพ์ บรรทัดละ <span class="kbd">lat,lng</span>)</label>
+            <textarea id="polygon-points" rows="5" placeholder="18.8465,98.7336&#10;18.8470,98.7340"></textarea>
+            <div class="muted small" id="polygon-count" style="margin-top:6px">0 จุด</div>
+            <button class="btn secondary sm" id="btn-clear-polygon" style="margin-top:8px">ล้างจุดทั้งหมด</button>
+          </div>
+
+          <div class="row" style="margin-top:16px">
+            <button class="btn secondary auto" id="btn-mylocation">📍 ใช้ตำแหน่งฉัน</button>
+            <button class="btn grow" id="btn-savezone">บันทึกพื้นที่</button>
+            <button class="btn secondary auto hidden" id="btn-cancelzone">ยกเลิกแก้ไข</button>
+          </div>
+          <div class="err" id="zone-err"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>พื้นที่ทั้งหมด</h2></div>
+          <div id="zone-list"></div>
+        </div>
+      </section>
+
+      <!-- ---- News (ข่าวประชาสัมพันธ์) ---- -->
+      <section id="panel-news" class="stack hidden">
+        <div class="card stack">
+          <div class="card-head"><h2>📰 โพสต์ข่าวใหม่</h2></div>
+          <div class="field"><label>หัวข้อ</label><input id="news-title" placeholder="เช่น แจ้งหยุดเรียนวันศุกร์" /></div>
+          <div class="field"><label>เนื้อหา</label><textarea id="news-body" rows="4" placeholder="รายละเอียดข่าว…"></textarea></div>
+          <div class="field"><label>รูปภาพ (แนบได้ถ้ามี)</label><input id="news-image" type="file" accept="image/*" /></div>
+          <div id="news-preview"></div>
+          <div class="err" id="news-err"></div>
+          <button class="btn block" id="btn-postnews">โพสต์ข่าว</button>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>ข่าวทั้งหมด</h2></div>
+          <div id="news-admin-list"></div>
+        </div>
+      </section>
+
+      <!-- ---- Leaves (การแจ้งลาของนักเรียน) ---- -->
+      <section id="panel-leaves" class="stack hidden">
+        <div class="card">
+          <div class="card-head">
+            <h2>📝 การแจ้งลาของนักเรียน</h2>
+            <button class="btn secondary sm" id="btn-refresh-leaves">รีเฟรช</button>
+          </div>
+          <p class="muted small" style="margin-bottom:12px">นักเรียนแจ้งลาผ่านแอป (ล่าสุดก่อน)</p>
+          <div id="leaves-admin-list"></div>
+        </div>
+      </section>
+
+      <!-- ---- Logs (แยกออกจากเมนูนักเรียน) ---- -->
+      <section id="panel-logs" class="stack hidden">
+        <div class="card">
+          <div class="card-head">
+            <h2>🔔 การแจ้งเตือน &amp; ประวัติระบบ</h2>
+            <button class="btn secondary sm" id="btn-refresh-logs">รีเฟรช</button>
+          </div>
+          <p class="muted small" style="margin-bottom:12px">บันทึกการแจ้งเตือนที่ส่งถึงครู/นักเรียน (ล่าสุดก่อน)</p>
+          <div id="notif-list"></div>
+        </div>
+      </section>
+
+      <!-- ---- Users (จัดการบัญชีครู) ---- -->
+      <section id="panel-users" class="stack hidden">
+        <div class="card stack" id="line-connect-card">
+          <div class="card-head"><h2>🔔 แจ้งเตือนเข้า LINE ของฉัน</h2></div>
+          <div id="line-connect-body"><p class="muted">กำลังโหลด…</p></div>
+        </div>
+        <div class="card stack">
+          <div class="card-head"><h2>➕ เพิ่มผู้ใช้ (ครู)</h2></div>
+          <div class="row">
+            <div class="grow field" style="margin:0"><label>ชื่อผู้ใช้ *</label><input id="u-username" autocomplete="off" placeholder="เช่น teacher02" /></div>
+            <div class="grow field" style="margin:0"><label>ชื่อ-สกุล</label><input id="u-fullname" placeholder="เช่น ครูสมหญิง" /></div>
+          </div>
+          <div class="field"><label>รหัสผ่าน * (อย่างน้อย 6 ตัว)</label><input id="u-password" type="text" autocomplete="new-password" placeholder="ตั้งรหัสผ่านให้ผู้ใช้" /></div>
+          <div class="err" id="u-err"></div>
+          <button class="btn block" id="btn-adduser">เพิ่มผู้ใช้</button>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>บัญชีผู้ใช้ทั้งหมด</h2></div>
+          <div id="users-list"></div>
+        </div>
+      </section>
+    </main>
+
+  </div>
+
+  <!-- student edit modal -->
+  <div id="student-modal" class="overlay hidden">
+    <div class="modal">
+      <h2>แก้ไขข้อมูลนักเรียน</h2>
+      <div class="field"><label>เลขที่ *</label><input id="s-seat" inputmode="numeric" /></div>
+      <div class="field"><label>ชื่อ - นามสกุล *</label><input id="s-name" /></div>
+      <div class="field"><label>ชั้น / ห้อง</label><input id="s-class" /></div>
+      <div class="field"><label>เบอร์นักเรียน</label><input id="s-phone" inputmode="tel" /></div>
+      <div class="field"><label>เบอร์ผู้ปกครอง</label><input id="s-guardian" inputmode="tel" /></div>
+      <div class="err" id="s-err"></div>
+      <div class="row" style="justify-content:flex-end;margin-top:6px">
+        <button class="btn secondary auto" id="s-cancel">ยกเลิก</button>
+        <button class="btn auto" id="s-save">บันทึก</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- popup: ตำแหน่งการเช็คอินแต่ละครั้งของนักเรียน -->
+  <div id="detail-modal" class="overlay hidden">
+    <div class="modal" style="max-width:580px">
+      <div class="between" style="margin-bottom:12px">
+        <h2 id="detail-title">ประวัติการเช็คอิน</h2>
+        <button class="btn secondary sm auto" id="detail-close">ปิด</button>
+      </div>
+      <div id="detail-map" style="height:300px;border-radius:14px;margin-bottom:12px;background:var(--surface-2);position:relative;overflow:hidden;isolation:isolate;z-index:0"></div>
+      <div id="detail-list"></div>
+    </div>
+  </div>
+
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="/teacher/app.js?v=8"></script>
+</body>
+</html>
